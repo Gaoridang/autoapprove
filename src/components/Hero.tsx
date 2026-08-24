@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { useReducedMotion } from "motion/react";
 import {
   DEMO_VALUES,
   FIELD_IDS,
@@ -108,21 +108,7 @@ export function Hero({ file, playId, onFile, onSample }: HeroProps) {
       : fill;
 
   return (
-    <header className="hero" id="hero">
-      <motion.div
-        className="hero-copy"
-        initial={reduceMotion ? false : { opacity: 0, y: 18 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.75, ease: [0.16, 1, 0.3, 1] }}
-      >
-        <h1 className="hero-name">AutoApprove</h1>
-        <p className="hero-tag">
-          Drop the PDF.
-          <br />
-          The form fills itself.
-        </p>
-      </motion.div>
-
+    <section className="packet-drop" id="try-packet">
       <div className={hasFile ? "hero-stage has-file" : "hero-stage"}>
         <DropZone
           onFile={onFile}
@@ -143,6 +129,6 @@ export function Hero({ file, playId, onFile, onSample }: HeroProps) {
           </div>
         ) : null}
       </div>
-    </header>
+    </section>
   );
 }

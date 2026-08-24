@@ -25,7 +25,6 @@ import {
 } from "../timing.ts";
 import { isAbortError, wait } from "../wait.ts";
 import { ApprovalForm } from "./ApprovalForm.tsx";
-import { PerformanceCard } from "./PerformanceCard.tsx";
 import { PdfChip } from "./PdfChip.tsx";
 import { PointerCursor, type PointerCursorState } from "./PointerCursor.tsx";
 import { SamplePacket } from "./SamplePacket.tsx";
@@ -82,8 +81,6 @@ type ComparisonStageProps = {
   scanning: boolean;
   manualMs: number;
   autoMs: number;
-  cardManualMs: number;
-  cardAutoMs: number;
   registerFormField?: (id: FormFieldId, node: HTMLElement | null) => void;
   registerPacketField?: (id: FormFieldId, node: HTMLElement | null) => void;
   leftRootRef?: Ref<HTMLDivElement>;
@@ -111,79 +108,74 @@ function ComparisonStage({
   scanning,
   manualMs,
   autoMs,
-  cardManualMs,
-  cardAutoMs,
   registerFormField,
   registerPacketField,
   leftRootRef,
 }: ComparisonStageProps) {
   return (
-    <div className="comparison-sticky">
-      <div className="comparison-grid">
-        <article className="lane">
-          <div className="lane-head">
-            <h2 className="lane-title">Manual</h2>
-            <LaneClock label="Manual elapsed" ms={manualMs} />
-          </div>
-          <div className="lane-stage" ref={leftRootRef}>
-            <div className="lane-desk">
-              <SamplePacket
-                readingField={readingField}
-                registerField={registerPacketField}
-              />
-              <ApprovalForm
-                values={left.values}
-                activeField={left.active}
-                showCaret
-                revealMissingItems={left.missing}
-                tone="manual"
-                complete={isFormComplete(left.values)}
-                registerField={registerFormField}
-              />
-            </div>
-            <PointerCursor cursor={cursor} />
-            {cursor.visible && lastKey ? (
-              <span
-                className="keycap"
-                aria-hidden="true"
-                style={{
-                  transform: `translate(${cursor.x + 18}px, ${cursor.y - 34}px)`,
-                }}
-              >
-                {lastKey === " " ? "spc" : lastKey}
-              </span>
-            ) : null}
-          </div>
-        </article>
-
-        <article className="lane">
-          <div className="lane-head">
-            <h2 className="lane-title">From the PDF</h2>
-            <LaneClock label="Auto elapsed" ms={autoMs} />
-          </div>
-          <div className="lane-stage">
-            <PdfChip landed={pdfLanded} fileName={SAMPLE_PDF_NAME} />
-            <ApprovalForm
-              values={right.values}
-              activeField={right.active}
-              showCaret={false}
-              revealMissingItems={right.missing}
-              tone="auto"
-              complete={isFormComplete(right.values)}
+    <div className="comparison-grid">
+      <article className="lane">
+        <div className="lane-head">
+          <h2 className="lane-title">Manual</h2>
+          <LaneClock label="Manual elapsed" ms={manualMs} />
+        </div>
+        <div className="lane-stage" ref={leftRootRef}>
+          <div className="lane-desk">
+            <SamplePacket
+              readingField={readingField}
+              registerField={registerPacketField}
             />
-            {scanning ? (
-              <motion.div
-                className="scan-line"
-                aria-hidden="true"
-                initial={{ top: "8%" }}
-                animate={{ top: "92%" }}
-                transition={{ duration: 0.85, ease: "linear" }}
-              />
-            ) : null}
+            <ApprovalForm
+              values={left.values}
+              activeField={left.active}
+              showCaret
+              revealMissingItems={left.missing}
+              tone="manual"
+              complete={isFormComplete(left.values)}
+              registerField={registerFormField}
+            />
           </div>
-        </article>
-      </div>
-      <PerformanceCard manualMs={cardManualMs} autoMs={cardAutoMs} />
+          <PointerCursor cursor={cursor} />
+          {cursor.visible && lastKey ? (
+            <span
+              className="keycap"
+              aria-hidden="true"
+              style={{
+                transform: `translate(${cursor.x + 18}px, ${cursor.y - 34}px)`,
+              }}
+            >
+              {lastKey === " " ? "spc" : lastKey}
+            </span>
+          ) : null}
+        </div>
+      </article>
+
+      <article className="lane">
+        <div className="lane-head">
+          <h2 className="lane-title">From the PDF</h2>
+          <LaneClock label="Auto elapsed" ms={autoMs} />
+        </div>
+        <div className="lane-stage">
+          <PdfChip landed={pdfLanded} fileName={SAMPLE_PDF_NAME} />
+          <ApprovalForm
+            values={right.values}
+            activeField={right.active}
+            showCaret={false}
+            revealMissingItems={right.missing}
+            tone="auto"
+            complete={isFormComplete(right.values)}
+          />
+          {scanning ? (
+            <motion.div
+              className="scan-line"
+              aria-hidden="true"
+              initial={{ top: "8%" }}
+              animate={{ top: "92%" }}
+              transition={{ duration: 0.85, ease: "linear" }}
+            />
+          ) : null}
+        </div>
+      </article>
     </div>
   );
 }
@@ -198,8 +190,12 @@ export function Comparison() {
   const packetNodes = useRef<Partial<Record<FormFieldId, HTMLElement | null>>>(
     {},
   );
-  const inView = useInView(sectionRef, { amount: 0.28 });
+  const startedForId = useRef(-1);
+  const inView = useInView(sectionRef, { amount: 0.18 });
 
+  const [playId, setPlayId] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [hasPlayed, setHasPlayed] = useState(false);
   const [left, setLeft] = useState<LaneState>(EMPTY_LANE);
   const [right, setRight] = useState<LaneState>(EMPTY_LANE);
   const [cursor, setCursor] = useState<PointerCursorState>(HIDDEN_CURSOR);
@@ -209,14 +205,18 @@ export function Comparison() {
   const [scanning, setScanning] = useState(false);
   const [manualMs, setManualMs] = useState(0);
   const [autoMs, setAutoMs] = useState(0);
-  const [cardManualMs, setCardManualMs] = useState(0);
-  const [cardAutoMs, setCardAutoMs] = useState(0);
-  const cardLatchedRef = useRef(false);
 
   useEffect(() => {
-    if (reduceMotion || !inView) {
+    if (reduceMotion) {
       return;
     }
+    if (playId === 0 && !inView) {
+      return;
+    }
+    if (startedForId.current === playId) {
+      return;
+    }
+    startedForId.current = playId;
 
     const controller = new AbortController();
     const { signal } = controller;
@@ -244,21 +244,15 @@ export function Comparison() {
     const manualWait = async (ms: number) => {
       await wait(ms, signal);
       manualWall += ms;
-      const next = Math.round((manualWall / MANUAL_WALL_MS) * MANUAL_DURATION_MS);
-      setManualMs(next);
-      if (!cardLatchedRef.current) {
-        setCardManualMs(next);
-      }
+      setManualMs(
+        Math.round((manualWall / MANUAL_WALL_MS) * MANUAL_DURATION_MS),
+      );
     };
 
     const autoWait = async (ms: number) => {
       await wait(ms, signal);
       autoWall += ms;
-      const next = Math.round((autoWall / AUTO_WALL_MS) * AUTO_DURATION_MS);
-      setAutoMs(next);
-      if (!cardLatchedRef.current) {
-        setCardAutoMs(next);
-      }
+      setAutoMs(Math.round((autoWall / AUTO_WALL_MS) * AUTO_DURATION_MS));
     };
 
     const playRight = async () => {
@@ -401,28 +395,22 @@ export function Comparison() {
       setManualMs(MANUAL_DURATION_MS);
     };
 
-    const loop = async () => {
-      await wait(16, signal);
-      cardLatchedRef.current = false;
-      setCardManualMs(0);
-      setCardAutoMs(0);
-      while (!signal.aborted) {
-        await wait(20, signal);
-        clear();
-        manualWall = 0;
-        autoWall = 0;
-        await wait(280, signal);
-        await Promise.all([playLeft(), playRight()]);
-        setManualMs(MANUAL_DURATION_MS);
-        setAutoMs(AUTO_DURATION_MS);
-        setCardManualMs(MANUAL_DURATION_MS);
-        setCardAutoMs(AUTO_DURATION_MS);
-        cardLatchedRef.current = true;
-        await wait(4000, signal);
-      }
+    const run = async () => {
+      await wait(20, signal);
+      clear();
+      setPlaying(true);
+      await wait(240, signal);
+      await Promise.all([playLeft(), playRight()]);
+      setManualMs(MANUAL_DURATION_MS);
+      setAutoMs(AUTO_DURATION_MS);
+      setCursor(HIDDEN_CURSOR);
+      setLastKey(null);
+      setReadingField(null);
+      setPlaying(false);
+      setHasPlayed(true);
     };
 
-    loop().catch((error: unknown) => {
+    run().catch((error: unknown) => {
       if (!isAbortError(error)) {
         throw error;
       }
@@ -431,7 +419,14 @@ export function Comparison() {
     return () => {
       controller.abort();
     };
-  }, [inView, reduceMotion]);
+  }, [inView, playId, reduceMotion]);
+
+  const replay = () => {
+    if (playing) {
+      return;
+    }
+    setPlayId((current) => current + 1);
+  };
 
   return (
     <section
@@ -451,8 +446,6 @@ export function Comparison() {
           scanning={false}
           manualMs={MANUAL_DURATION_MS}
           autoMs={AUTO_DURATION_MS}
-          cardManualMs={MANUAL_DURATION_MS}
-          cardAutoMs={AUTO_DURATION_MS}
         />
       ) : (
         <ComparisonStage
@@ -465,8 +458,6 @@ export function Comparison() {
           scanning={scanning}
           manualMs={manualMs}
           autoMs={autoMs}
-          cardManualMs={cardManualMs}
-          cardAutoMs={cardAutoMs}
           registerFormField={(id, node) => {
             formNodes.current[id] = node;
           }}
@@ -476,6 +467,18 @@ export function Comparison() {
           leftRootRef={leftRootRef}
         />
       )}
+      {hasPlayed && !reduceMotion ? (
+        <div className="hook-bar">
+          <button
+            className="replay"
+            type="button"
+            onClick={replay}
+            disabled={playing}
+          >
+            Replay
+          </button>
+        </div>
+      ) : null}
     </section>
   );
 }

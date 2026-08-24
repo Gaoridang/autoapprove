@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Audience } from "./components/Audience.tsx";
 import { Comparison } from "./components/Comparison.tsx";
-import { Facts } from "./components/Facts.tsx";
 import { FinalCta } from "./components/FinalCta.tsx";
 import { Hero } from "./components/Hero.tsx";
+import { Masthead } from "./components/Masthead.tsx";
+import { Results } from "./components/Results.tsx";
 import { loadSamplePdf } from "./pdf.ts";
 
 export default function App() {
@@ -19,7 +20,9 @@ export default function App() {
     void loadSamplePdf()
       .then((sample) => {
         onFile(sample);
-        document.getElementById("hero")?.scrollIntoView({ behavior: "smooth" });
+        document
+          .getElementById("try-packet")
+          ?.scrollIntoView({ behavior: "smooth" });
       })
       .catch(() => {
         // The sample lives in public/. If it fails to load, stay put.
@@ -28,9 +31,10 @@ export default function App() {
 
   return (
     <div className="page">
-      <Hero file={file} playId={playId} onFile={onFile} onSample={onSample} />
+      <Masthead />
       <Comparison />
-      <Facts />
+      <Results />
+      <Hero file={file} playId={playId} onFile={onFile} onSample={onSample} />
       <Audience />
       <FinalCta onSample={onSample} />
     </div>

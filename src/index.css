@@ -98,32 +98,31 @@ input {
   font-size: 1.05rem;
 }
 
-.hero {
+.masthead {
   width: var(--wide);
   margin: 0 auto;
-  padding: clamp(3.5rem, 10vh, 7rem) 0 clamp(4.5rem, 12vh, 8rem);
+  padding: 1.15rem 0 0.15rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 1.25rem;
 }
 
-.hero-copy {
-  display: grid;
-  gap: 1.4rem;
-  margin-bottom: clamp(2.5rem, 6vh, 4rem);
-}
-
-.hero-name {
+.masthead-name {
   font-family: var(--serif);
   font-weight: 500;
-  font-size: clamp(3.4rem, 12vw, 8rem);
-  line-height: 0.88;
-  letter-spacing: -0.035em;
+  font-size: 1.35rem;
 }
 
-.hero-tag {
-  font-family: var(--serif);
-  font-weight: 500;
-  font-size: clamp(1.65rem, 3.8vw, 2.7rem);
-  line-height: 1.15;
-  max-width: 16ch;
+.masthead-tag {
+  color: var(--ink-soft);
+}
+
+.packet-drop {
+  width: var(--wide);
+  margin: 0 auto;
+  padding: 0 0 clamp(3rem, 8vh, 5rem);
 }
 
 .hero-stage {
@@ -145,8 +144,8 @@ input {
   flex-direction: column;
   align-items: flex-start;
   gap: 1.2rem;
-  min-height: 15.5rem;
-  padding: clamp(1.4rem, 3vw, 2.1rem);
+  min-height: 8.5rem;
+  padding: clamp(1.2rem, 3vw, 1.8rem);
   border: 1.5px dashed var(--ink);
   background: color-mix(in srgb, var(--sheet) 72%, transparent);
 }
@@ -177,7 +176,7 @@ input {
 .comparison-well {
   width: var(--wide);
   margin: 0 auto;
-  padding: clamp(1.5rem, 6vh, 3rem) 0 clamp(4rem, 10vh, 7rem);
+  padding: 1rem 0 clamp(3rem, 8vh, 4.5rem);
 }
 
 .lane-head {
@@ -487,9 +486,40 @@ input {
   margin-top: 0.1rem;
 }
 
+.hook-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.85rem;
+}
+
+.replay {
+  appearance: none;
+  border: 1px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+  padding: 0.35rem 0.7rem;
+  font-size: 0.88rem;
+  cursor: pointer;
+  border-radius: 2px;
+}
+
+.replay:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.replay:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.replay:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
 .perf-card {
-  margin-top: 1.35rem;
-  padding: 1.05rem 1.15rem 1.15rem;
+  padding: 1.15rem 1.2rem 1.25rem;
   background: var(--sheet);
   border: 1px solid var(--rule);
 }
@@ -536,41 +566,88 @@ input {
   z-index: 3;
 }
 
-.facts {
+.results {
   width: var(--wide);
   margin: 0 auto;
-  padding: clamp(4rem, 12vh, 8rem) 0;
+  padding: 0 0 clamp(4rem, 10vh, 6.5rem);
 }
 
-.facts-list {
+.results-grid {
+  display: grid;
+  gap: 1rem;
+}
+
+.result-card {
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  padding: 1.15rem 1.2rem 1.25rem;
+}
+
+.result-kicker {
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  margin-bottom: 0.85rem;
+}
+
+.result-rows {
   list-style: none;
   margin: 0;
   padding: 0;
-}
-
-.fact {
   display: grid;
-  gap: 0.55rem;
-  padding: 1.6rem 0;
-  border-top: 1px solid var(--rule);
+  gap: 0.45rem;
 }
 
-.fact:last-child {
-  border-bottom: 1px solid var(--rule);
+.result-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 1rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--rule);
+  background: #fff;
 }
 
-.fact-index {
-  font-family: var(--serif);
-  font-style: italic;
-  font-size: 1.05rem;
+.result-row span {
   color: var(--ink-soft);
+  font-size: 0.82rem;
 }
 
-.fact p {
+.result-row strong {
+  font-weight: 600;
+}
+
+.result-stats {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1rem;
+}
+
+.result-stats span {
+  color: var(--ink-soft);
+  font-size: 0.82rem;
+}
+
+.result-stat {
   font-family: var(--serif);
-  font-size: clamp(1.85rem, 4.2vw, 3.1rem);
+  font-size: clamp(1.55rem, 3vw, 2.15rem);
   line-height: 1.15;
-  max-width: 18ch;
+  margin-top: 0.2rem;
+}
+
+.result-missing {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  color: var(--stamp-ink);
+}
+
+.result-missing li + li {
+  margin-top: 0.25rem;
 }
 
 .audience-section {
@@ -614,21 +691,14 @@ input {
     gap: 2rem;
   }
 
-  .comparison-well {
-    min-height: 130vh;
-  }
-
   .comparison-grid {
     grid-template-columns: 1fr 1fr;
     gap: 1.6rem;
     align-items: start;
   }
-}
 
-@media (min-width: 880px) and (min-height: 980px) {
-  .comparison-sticky {
-    position: sticky;
-    top: 1.15rem;
+  .results-grid {
+    grid-template-columns: 1fr 1fr;
   }
 }
 
