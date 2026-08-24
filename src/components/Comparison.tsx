@@ -9,10 +9,26 @@ import {
   type FormFieldId,
   type FormValues,
 } from "../demo.ts";
+import { pointInRoot } from "../layout.ts";
+import {
+  AUTO_WALL,
+  MANUAL_STEPS,
+  WALL,
+  autoWallTotal,
+  manualWallTotal,
+  type ManualStep,
+} from "../manualScript.ts";
+import {
+  AUTO_DURATION_MS,
+  MANUAL_DURATION_MS,
+  formatClock,
+} from "../timing.ts";
 import { isAbortError, wait } from "../wait.ts";
 import { ApprovalForm } from "./ApprovalForm.tsx";
+import { PerformanceCard } from "./PerformanceCard.tsx";
 import { PdfChip } from "./PdfChip.tsx";
 import { PointerCursor, type PointerCursorState } from "./PointerCursor.tsx";
+import { SamplePacket } from "./SamplePacket.tsx";
 
 const HIDDEN_CURSOR: PointerCursorState = {
   visible: false,
@@ -53,42 +69,74 @@ const FILLED_LANE: LaneState = {
   missing: true,
 };
 
+const MANUAL_WALL_MS = manualWallTotal();
+const AUTO_WALL_MS = autoWallTotal();
+
 type ComparisonStageProps = {
   left: LaneState;
   right: LaneState;
   cursor: PointerCursorState;
   lastKey: string | null;
+  readingField: FormFieldId | null;
   pdfLanded: boolean;
   scanning: boolean;
-  registerField?: (id: FormFieldId, node: HTMLElement | null) => void;
+  manualMs: number;
+  autoMs: number;
+  registerFormField?: (id: FormFieldId, node: HTMLElement | null) => void;
+  registerPacketField?: (id: FormFieldId, node: HTMLElement | null) => void;
   leftRootRef?: Ref<HTMLDivElement>;
 };
+
+function LaneClock({ label, ms }: { label: string; ms: number }) {
+  return (
+    <p className="elapsed">
+      <span className="elapsed-label">Elapsed</span>
+      <span className="elapsed-time">{formatClock(ms)}</span>
+      <span className="visually-hidden">
+        {label} {formatClock(ms)}
+      </span>
+    </p>
+  );
+}
 
 function ComparisonStage({
   left,
   right,
   cursor,
   lastKey,
+  readingField,
   pdfLanded,
   scanning,
-  registerField,
+  manualMs,
+  autoMs,
+  registerFormField,
+  registerPacketField,
   leftRootRef,
 }: ComparisonStageProps) {
   return (
     <div className="comparison-sticky">
       <div className="comparison-grid">
         <article className="lane">
-          <h2 className="lane-title">Manual</h2>
+          <div className="lane-head">
+            <h2 className="lane-title">Manual</h2>
+            <LaneClock label="Manual elapsed" ms={manualMs} />
+          </div>
           <div className="lane-stage" ref={leftRootRef}>
-            <ApprovalForm
-              values={left.values}
-              activeField={left.active}
-              showCaret
-              revealMissingItems={left.missing}
-              tone="manual"
-              complete={isFormComplete(left.values)}
-              registerField={registerField}
-            />
+            <div className="lane-desk">
+              <SamplePacket
+                readingField={readingField}
+                registerField={registerPacketField}
+              />
+              <ApprovalForm
+                values={left.values}
+                activeField={left.active}
+                showCaret
+                revealMissingItems={left.missing}
+                tone="manual"
+                complete={isFormComplete(left.values)}
+                registerField={registerFormField}
+              />
+            </div>
             <PointerCursor cursor={cursor} />
             {cursor.visible && lastKey ? (
               <span
@@ -105,7 +153,10 @@ function ComparisonStage({
         </article>
 
         <article className="lane">
-          <h2 className="lane-title">From the PDF</h2>
+          <div className="lane-head">
+            <h2 className="lane-title">From the PDF</h2>
+            <LaneClock label="Auto elapsed" ms={autoMs} />
+          </div>
           <div className="lane-stage">
             <PdfChip landed={pdfLanded} fileName={SAMPLE_PDF_NAME} />
             <ApprovalForm
@@ -128,6 +179,7 @@ function ComparisonStage({
           </div>
         </article>
       </div>
+      <PerformanceCard manualMs={manualMs} autoMs={autoMs} />
     </div>
   );
 }
@@ -136,31 +188,23 @@ export function Comparison() {
   const reduceMotion = useReducedMotion();
   const sectionRef = useRef<HTMLElement>(null);
   const leftRootRef = useRef<HTMLDivElement>(null);
-  const fieldNodes = useRef<Partial<Record<FormFieldId, HTMLElement | null>>>(
+  const formNodes = useRef<Partial<Record<FormFieldId, HTMLElement | null>>>(
     {},
   );
-  const inView = useInView(sectionRef, { amount: 0.35 });
+  const packetNodes = useRef<Partial<Record<FormFieldId, HTMLElement | null>>>(
+    {},
+  );
+  const inView = useInView(sectionRef, { amount: 0.28 });
 
   const [left, setLeft] = useState<LaneState>(EMPTY_LANE);
   const [right, setRight] = useState<LaneState>(EMPTY_LANE);
   const [cursor, setCursor] = useState<PointerCursorState>(HIDDEN_CURSOR);
   const [lastKey, setLastKey] = useState<string | null>(null);
+  const [readingField, setReadingField] = useState<FormFieldId | null>(null);
   const [pdfLanded, setPdfLanded] = useState(false);
   const [scanning, setScanning] = useState(false);
-
-  const fieldPoint = (id: FormFieldId): { x: number; y: number } => {
-    const field = fieldNodes.current[id];
-    const root = leftRootRef.current;
-    if (!field || !root) {
-      return { x: 40, y: 80 };
-    }
-    const fieldBox = field.getBoundingClientRect();
-    const rootBox = root.getBoundingClientRect();
-    return {
-      x: fieldBox.left - rootBox.left + 16,
-      y: fieldBox.top - rootBox.top + fieldBox.height / 2 - 4,
-    };
-  };
+  const [manualMs, setManualMs] = useState(0);
+  const [autoMs, setAutoMs] = useState(0);
 
   useEffect(() => {
     if (reduceMotion || !inView) {
@@ -170,23 +214,49 @@ export function Comparison() {
     const controller = new AbortController();
     const { signal } = controller;
 
+    const formPoint = (id: FormFieldId) =>
+      pointInRoot(leftRootRef.current, formNodes.current[id] ?? null);
+    const packetPoint = (id: FormFieldId) =>
+      pointInRoot(leftRootRef.current, packetNodes.current[id] ?? null);
+
     const clear = () => {
       setLeft(EMPTY_LANE);
       setRight(EMPTY_LANE);
       setCursor(HIDDEN_CURSOR);
       setLastKey(null);
+      setReadingField(null);
       setPdfLanded(false);
       setScanning(false);
+      setManualMs(0);
+      setAutoMs(0);
+    };
+
+    let manualWall = 0;
+    let autoWall = 0;
+
+    const manualWait = async (ms: number) => {
+      await wait(ms, signal);
+      manualWall += ms;
+      setManualMs(
+        Math.round((manualWall / MANUAL_WALL_MS) * MANUAL_DURATION_MS),
+      );
+    };
+
+    const autoWait = async (ms: number) => {
+      await wait(ms, signal);
+      autoWall += ms;
+      setAutoMs(Math.round((autoWall / AUTO_WALL_MS) * AUTO_DURATION_MS));
     };
 
     const playRight = async () => {
-      await wait(60, signal);
+      autoWall = 0;
+      await autoWait(AUTO_WALL.start);
       setPdfLanded(true);
-      await wait(480, signal);
+      await autoWait(AUTO_WALL.land);
       setScanning(true);
       let values = emptyValues();
       for (const id of FIELD_IDS) {
-        await wait(120, signal);
+        await autoWait(AUTO_WALL.field);
         values = { ...values, [id]: DEMO_VALUES[id] };
         setRight({
           values,
@@ -199,75 +269,134 @@ export function Comparison() {
         active: null,
         missing: true,
       });
-      await wait(280, signal);
+      await autoWait(AUTO_WALL.settle);
       setScanning(false);
+      setAutoMs(AUTO_DURATION_MS);
+    };
+
+    const moveCursor = async (point: { x: number; y: number }, ms: number) => {
+      setCursor({
+        visible: true,
+        pressed: false,
+        x: point.x,
+        y: point.y,
+      });
+      await manualWait(ms);
+    };
+
+    const clickAt = async (point: { x: number; y: number }) => {
+      await moveCursor(point, WALL.clickMove);
+      setCursor({
+        visible: true,
+        pressed: true,
+        x: point.x,
+        y: point.y,
+      });
+      await manualWait(WALL.clickPress);
+      setCursor({
+        visible: true,
+        pressed: false,
+        x: point.x,
+        y: point.y,
+      });
+      await manualWait(WALL.clickAfter);
+    };
+
+    const playStep = async (
+      step: ManualStep,
+      values: FormValues,
+    ): Promise<FormValues> => {
+      switch (step.kind) {
+        case "look": {
+          setLastKey(null);
+          setReadingField(step.field);
+          await moveCursor(packetPoint(step.field), WALL.lookMove);
+          await manualWait(WALL.lookRead);
+          return values;
+        }
+        case "click": {
+          const point = formPoint(step.field);
+          await clickAt(point);
+          setLeft({ values, active: step.field, missing: false });
+          return values;
+        }
+        case "chars": {
+          let next = values;
+          const field = step.field;
+          for (const character of step.text) {
+            const typed = `${next[field]}${character}`;
+            next = { ...next, [field]: typed };
+            setLastKey(character === " " ? "spc" : character);
+            setLeft({ values: next, active: field, missing: false });
+            const point = formPoint(field);
+            setCursor({
+              visible: true,
+              pressed: false,
+              x: point.x + typed.length * 6.1,
+              y: point.y,
+            });
+            await manualWait(character === " " ? WALL.space : WALL.char);
+          }
+          return next;
+        }
+        case "backspace": {
+          let next = values;
+          const field = step.field;
+          for (let index = 0; index < step.count; index += 1) {
+            const typed = next[field].slice(0, -1);
+            next = { ...next, [field]: typed };
+            setLastKey("bksp");
+            setLeft({ values: next, active: field, missing: false });
+            const point = formPoint(field);
+            setCursor({
+              visible: true,
+              pressed: false,
+              x: point.x + typed.length * 6.1,
+              y: point.y,
+            });
+            await manualWait(WALL.backspace);
+          }
+          return next;
+        }
+        case "hold": {
+          setLastKey(null);
+          await manualWait(step.ms);
+          return values;
+        }
+        case "missing": {
+          setLastKey(null);
+          setLeft({ values, active: "contractCheck", missing: true });
+          await manualWait(WALL.missing);
+          return values;
+        }
+        default: {
+          const _exhaustive: never = step;
+          return _exhaustive;
+        }
+      }
     };
 
     const playLeft = async () => {
-      await wait(180, signal);
+      manualWall = 0;
       let values = emptyValues();
-      for (const id of FIELD_IDS) {
-        const point = fieldPoint(id);
-        setLastKey(null);
-        setCursor({
-          visible: true,
-          pressed: false,
-          x: point.x,
-          y: point.y,
-        });
-        await wait(400, signal);
-        setCursor({
-          visible: true,
-          pressed: true,
-          x: point.x,
-          y: point.y,
-        });
-        setLeft({ values, active: id, missing: false });
-        await wait(90, signal);
-        setCursor({
-          visible: true,
-          pressed: false,
-          x: point.x,
-          y: point.y,
-        });
-        await wait(130, signal);
-
-        const full = DEMO_VALUES[id];
-        for (let index = 1; index <= full.length; index += 1) {
-          const character = full[index - 1] ?? "";
-          values = { ...values, [id]: full.slice(0, index) };
-          setLastKey(character);
-          setLeft({
-            values,
-            active: id,
-            missing: false,
-          });
-          setCursor({
-            visible: true,
-            pressed: false,
-            x: point.x + index * 6.6,
-            y: point.y,
-          });
-          await wait(character === " " ? 125 : 68, signal);
-        }
-
-        if (id === "contractCheck") {
-          await wait(140, signal);
-          setLeft({ values, active: id, missing: true });
-        }
-        setLastKey(null);
-        await wait(200, signal);
+      for (const step of MANUAL_STEPS) {
+        values = await playStep(step, values);
       }
       setLeft({ values, active: null, missing: true });
+      setLastKey(null);
+      setReadingField(null);
+      setManualMs(MANUAL_DURATION_MS);
     };
 
     const loop = async () => {
       while (!signal.aborted) {
         await wait(20, signal);
         clear();
+        manualWall = 0;
+        autoWall = 0;
         await wait(280, signal);
         await Promise.all([playLeft(), playRight()]);
-        await wait(1700, signal);
+        await wait(2600, signal);
       }
     };
 
@@ -282,10 +411,6 @@ export function Comparison() {
     };
   }, [inView, reduceMotion]);
 
-  const registerField = (id: FormFieldId, node: HTMLElement | null) => {
-    fieldNodes.current[id] = node;
-  };
-
   return (
     <section
       className="comparison-well"
@@ -299,8 +424,11 @@ export function Comparison() {
           right={FILLED_LANE}
           cursor={HIDDEN_CURSOR}
           lastKey={null}
+          readingField={null}
           pdfLanded
           scanning={false}
+          manualMs={MANUAL_DURATION_MS}
+          autoMs={AUTO_DURATION_MS}
         />
       ) : (
         <ComparisonStage
@@ -308,9 +436,17 @@ export function Comparison() {
           right={right}
           cursor={cursor}
           lastKey={lastKey}
+          readingField={readingField}
           pdfLanded={pdfLanded}
           scanning={scanning}
-          registerField={registerField}
+          manualMs={manualMs}
+          autoMs={autoMs}
+          registerFormField={(id, node) => {
+            formNodes.current[id] = node;
+          }}
+          registerPacketField={(id, node) => {
+            packetNodes.current[id] = node;
+          }}
           leftRootRef={leftRootRef}
         />
       )}
