@@ -183,7 +183,7 @@ function ComparisonStage({
           </div>
         </article>
       </div>
-          <PerformanceCard manualMs={cardManualMs} autoMs={cardAutoMs} />
+      <PerformanceCard manualMs={cardManualMs} autoMs={cardAutoMs} />
     </div>
   );
 }
