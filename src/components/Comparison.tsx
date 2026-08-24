@@ -82,6 +82,8 @@ type ComparisonStageProps = {
   scanning: boolean;
   manualMs: number;
   autoMs: number;
+  cardManualMs: number;
+  cardAutoMs: number;
   registerFormField?: (id: FormFieldId, node: HTMLElement | null) => void;
   registerPacketField?: (id: FormFieldId, node: HTMLElement | null) => void;
   leftRootRef?: Ref<HTMLDivElement>;
@@ -109,6 +111,8 @@ function ComparisonStage({
   scanning,
   manualMs,
   autoMs,
+  cardManualMs,
+  cardAutoMs,
   registerFormField,
   registerPacketField,
   leftRootRef,
@@ -179,7 +183,7 @@ function ComparisonStage({
           </div>
         </article>
       </div>
-      <PerformanceCard manualMs={manualMs} autoMs={autoMs} />
+          <PerformanceCard manualMs={cardManualMs} autoMs={cardAutoMs} />
     </div>
   );
 }
@@ -205,6 +209,9 @@ export function Comparison() {
   const [scanning, setScanning] = useState(false);
   const [manualMs, setManualMs] = useState(0);
   const [autoMs, setAutoMs] = useState(0);
+  const [cardManualMs, setCardManualMs] = useState(0);
+  const [cardAutoMs, setCardAutoMs] = useState(0);
+  const cardLatchedRef = useRef(false);
 
   useEffect(() => {
     if (reduceMotion || !inView) {
@@ -237,15 +244,21 @@ export function Comparison() {
     const manualWait = async (ms: number) => {
       await wait(ms, signal);
       manualWall += ms;
-      setManualMs(
-        Math.round((manualWall / MANUAL_WALL_MS) * MANUAL_DURATION_MS),
-      );
+      const next = Math.round((manualWall / MANUAL_WALL_MS) * MANUAL_DURATION_MS);
+      setManualMs(next);
+      if (!cardLatchedRef.current) {
+        setCardManualMs(next);
+      }
     };
 
     const autoWait = async (ms: number) => {
       await wait(ms, signal);
       autoWall += ms;
-      setAutoMs(Math.round((autoWall / AUTO_WALL_MS) * AUTO_DURATION_MS));
+      const next = Math.round((autoWall / AUTO_WALL_MS) * AUTO_DURATION_MS);
+      setAutoMs(next);
+      if (!cardLatchedRef.current) {
+        setCardAutoMs(next);
+      }
     };
 
     const playRight = async () => {
@@ -389,6 +402,10 @@ export function Comparison() {
     };
 
     const loop = async () => {
+      await wait(16, signal);
+      cardLatchedRef.current = false;
+      setCardManualMs(0);
+      setCardAutoMs(0);
       while (!signal.aborted) {
         await wait(20, signal);
         clear();
@@ -396,7 +413,12 @@ export function Comparison() {
         autoWall = 0;
         await wait(280, signal);
         await Promise.all([playLeft(), playRight()]);
-        await wait(2600, signal);
+        setManualMs(MANUAL_DURATION_MS);
+        setAutoMs(AUTO_DURATION_MS);
+        setCardManualMs(MANUAL_DURATION_MS);
+        setCardAutoMs(AUTO_DURATION_MS);
+        cardLatchedRef.current = true;
+        await wait(4000, signal);
       }
     };
 
@@ -429,6 +451,8 @@ export function Comparison() {
           scanning={false}
           manualMs={MANUAL_DURATION_MS}
           autoMs={AUTO_DURATION_MS}
+          cardManualMs={MANUAL_DURATION_MS}
+          cardAutoMs={AUTO_DURATION_MS}
         />
       ) : (
         <ComparisonStage
@@ -441,6 +465,8 @@ export function Comparison() {
           scanning={scanning}
           manualMs={manualMs}
           autoMs={autoMs}
+          cardManualMs={cardManualMs}
+          cardAutoMs={cardAutoMs}
           registerFormField={(id, node) => {
             formNodes.current[id] = node;
           }}

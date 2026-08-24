@@ -8,7 +8,7 @@ export const WALL = {
   clickAfter: 130,
   char: 74,
   space: 128,
-  backspace: 160,
+  backspace: 200,
   missing: 240,
 } as const;
 
@@ -28,11 +28,11 @@ export const MANUAL_STEPS: ManualStep[] = [
   { kind: "look", field: "company" },
   { kind: "click", field: "company" },
   { kind: "chars", field: "company", text: "Meridan" },
-  { kind: "hold", ms: 780 },
+  { kind: "hold", ms: 1400 },
   { kind: "look", field: "company" },
   { kind: "click", field: "company" },
   { kind: "backspace", field: "company", count: 2 },
-  { kind: "hold", ms: 280 },
+  { kind: "hold", ms: 360 },
   { kind: "chars", field: "company", text: "ian Concrete" },
 
   { kind: "look", field: "workType" },
@@ -46,11 +46,11 @@ export const MANUAL_STEPS: ManualStep[] = [
   { kind: "look", field: "downPayment" },
   { kind: "click", field: "downPayment" },
   { kind: "chars", field: "downPayment", text: "$64,200" },
-  { kind: "hold", ms: 860 },
+  { kind: "hold", ms: 1500 },
   { kind: "look", field: "downPayment" },
   { kind: "click", field: "downPayment" },
   { kind: "backspace", field: "downPayment", count: 6 },
-  { kind: "hold", ms: 300 },
+  { kind: "hold", ms: 380 },
   { kind: "chars", field: "downPayment", text: "62,400" },
 
   { kind: "look", field: "contractCheck" },
